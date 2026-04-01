@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Capture Dashboard | لوحة التحكم</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg-deep:#04091a;--bg-panel:#060f20;--bg-card:#08152c;
+      --a1:#00d4ff;--a2:#7b2fff;--a3:#ff6b35;--a4:#00ff9f;--a5:#ffd700;
+      --tx:#ddeeff;--td:#4a7a9b;--br:rgba(0,212,255,.12);
+      --g1:0 0 24px rgba(0,212,255,.35);
+    }
+    *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+    body{background:var(--bg-deep);color:var(--tx);font-family:'Cairo',sans-serif;min-height:100vh;overflow-x:hidden}
+    body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+      background-image:linear-gradient(rgba(0,212,255,.04) 1px,transparent 1px),
+        linear-gradient(90deg,rgba(0,212,255,.04) 1px,transparent 1px);
+      background-size:44px 44px;animation:bgS 25s linear infinite}
+    @keyframes bgS{to{background-position:0 44px}}
+    body::after{content:'';position:fixed;top:-120px;left:50%;transform:translateX(-50%);
+      width:700px;height:300px;
+      background:radial-gradient(ellipse,rgba(0,212,255,.08) 0%,transparent 70%);
+      pointer-events:none;z-index:0}
+
+    /* ── HEADER ── */
+    header{position:relative;z-index:10;display:flex;align-items:center;
+      justify-content:space-between;padding:14px 28px;
+      background:linear-gradient(90deg,rgba(6,15,32,.97),rgba(8,21,44,.97));
+      border-bottom:1px solid var(--br);backdrop-filter:blur(16px)}
+    .logo{display:flex;align-items:center;gap:14px}
+    .logo-icon{width:46px;height:46px;background:linear-gradient(135deg,var(--a1),var(--a2));
+      border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:22px;
+      animation:lp 2.5s ease-in-out infinite;box-shadow:var(--g1)}
+    @keyframes lp{0%,100%{box-shadow:0 0 20px rgba(0,212,255,.3)}50%{box-shadow:0 0 40px rgba(0,212,255,.65)}}
+    .logo-text h1{font-family:'Orbitron',sans-serif;font-size:17px;font-weight:900;
+      color:var(--a1);letter-spacing:3px}
+    .logo-text small{display:block;font-size:10px;color:var(--td);letter-spacing:1.5px;margin-top:1px}
+    .hc{display:flex;align-items:center;gap:18px}
+    .cs{display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:20px;
+      font-size:11px;font-weight:700;letter-spacing:1px;border:1px solid;transition:all .4s}
+    .cs.ok {background:rgba(0,255,159,.08);border-color:rgba(0,255,159,.35);color:var(--a4)}
+    .cs.err{background:rgba(255,107,53,.08);border-color:rgba(255,107,53,.35);color:var(--a3)}
+    .cs.ld {background:rgba(0,212,255,.08);border-color:rgba(0,212,255,.35);color:var(--a1)}
+    .sd{width:8px;height:8px;border-radius:50%}
+    .ok  .sd{background:var(--a4);animation:bk 1.4s ease-in-out infinite}
+    .err .sd{background:var(--a3)}
+    .ld  .sd{background:var(--a1);animation:sp2 .8s linear infinite;border-radius:0}
+    @keyframes bk{0%,100%{opacity:1}50%{opacity:.2}}
+    @keyframes sp2{to{transform:rotate(360deg)}}
+    .api-tag{font-size:10px;color:var(--td);background:rgba(0,212,255,.06);
+      border:1px solid var(--br);border-radius:6px;padding:4px 10px;
+      font-family:'Orbitron',monospace;letter-spacing:.5px}
+    .hr{display:flex;align-items:center;gap:10px}
+    #lu{font-size:10px;color:var(--td);min-width:110px;text-align:left}
+    .btn{padding:8px 16px;border-radius:9px;font-family:'Cairo',sans-serif;
+      font-size:12px;font-weight:700;cursor:pointer;transition:all .25s;border:none}
+    .btn-p{background:linear-gradient(135deg,var(--a1),var(--a2));color:#fff}
+    .btn-p:hover{transform:translateY(-2px);box-shadow:var(--g1)}
+    .btn-p:active{transform:translateY(0)}
+
+    /* ── LAYOUT ── */
+    main{position:relative;z-index:1;padding:20px 28px;display:grid;gap:18px}
+
+    /* ── KPIs ── */
+    .krow{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+    .kc{background:var(--bg-card);border:1px solid var(--br);border-radius:16px;
+      padding:18px 20px;display:flex;align-items:center;gap:14px;
+      position:relative;overflow:hidden;transition:transform .3s,box-shadow .3s;cursor:default}
+    .kc:hover{transform:translateY(-4px)}
+    .kc::before{content:'';position:absolute;bottom:-20px;right:-20px;
+      width:100px;height:100px;border-radius:50%;filter:blur(35px);opacity:.2}
+    .k1::before{background:var(--a1)}.k2::before{background:var(--a2)}
+    .k3::before{background:var(--a3)}.k4::before{background:var(--a4)}.k5::before{background:var(--a5)}
+    .k1:hover{box-shadow:0 8px 32px rgba(0,212,255,.2)}
+    .k2:hover{box-shadow:0 8px 32px rgba(123,47,255,.2)}
+    .k3:hover{box-shadow:0 8px 32px rgba(255,107,53,.2)}
+    .k4:hover{box-shadow:0 8px 32px rgba(0,255,159,.2)}
+    .k5:hover{box-shadow:0 8px 32px rgba(255,215,0,.2)}
+    .kico{width:48px;height:48px;border-radius:13px;
+      display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
+    .k1 .kico{background:rgba(0,212,255,.12)}.k2 .kico{background:rgba(123,47,255,.12)}
+    .k3 .kico{background:rgba(255,107,53,.12)}.k4 .kico{background:rgba(0,255,159,.12)}
+    .k5 .kico{background:rgba(255,215,0,.12)}
+    .ki{flex:1;min-width:0}
+    .kl{font-size:10px;color:var(--td);letter-spacing:1px}
+    .kv{font-family:'Orbitron',sans-serif;font-size:26px;font-weight:700;
+      line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .k1 .kv{color:var(--a1)}.k2 .kv{color:var(--a2)}.k3 .kv{color:var(--a3)}
+    .k4 .kv{color:var(--a4)}.k5 .kv{color:var(--a5)}
+    .ks{font-size:9px;color:var(--td);margin-top:2px}
+
+    /* ── PANELS ── */
+    .mrow{display:grid;grid-template-columns:1.35fr 1fr;gap:18px}
+    .crow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}
+    .panel{background:var(--bg-card);border:1px solid var(--br);border-radius:16px;
+      overflow:hidden;display:flex;flex-direction:column;animation:fu .45s ease-out both}
+    @keyframes fu{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+    .panel:nth-child(2){animation-delay:.07s}.panel:nth-child(3){animation-delay:.14s}
+    .phd{display:flex;align-items:center;justify-content:space-between;
+      padding:13px 18px;border-bottom:1px solid var(--br);
+      background:rgba(0,212,255,.025);flex-shrink:0}
+    .pt{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:700;letter-spacing:.5px}
+    .bdg{padding:2px 9px;border-radius:20px;font-size:9px;font-weight:700;
+      letter-spacing:1px;border:1px solid}
+    .bc{background:rgba(0,212,255,.1);color:var(--a1);border-color:rgba(0,212,255,.3)}
+    .bp{background:rgba(123,47,255,.1);color:var(--a2);border-color:rgba(123,47,255,.3)}
+    .bo{background:rgba(255,107,53,.1);color:var(--a3);border-color:rgba(255,107,53,.3)}
+    .bg{background:rgba(0,255,159,.1);color:var(--a4);border-color:rgba(0,255,159,.3)}
+
+    /* ── MAP ── */
+    #map{height:440px;width:100%;background:var(--bg-panel)}
+    .leaflet-container{background:#04091a !important}
+    .leaflet-popup-content-wrapper{background:#08152c !important;
+      border:1px solid rgba(0,212,255,.3) !important;border-radius:10px !important;
+      box-shadow:var(--g1) !important}
+    .leaflet-popup-tip{background:#08152c !important}
+    .leaflet-popup-content{color:var(--tx) !important;margin:0 !important}
+    .leaflet-control-zoom a{background:#08152c !important;color:var(--a1) !important;
+      border-color:var(--br) !important}
+    .leaflet-control-attribution{background:rgba(4,9,26,.8) !important;
+      color:var(--td) !important;font-size:9px !important}
+
+    /* ── TABLE ── */
+    .tw{overflow-y:auto;flex:1;max-height:440px}
+    table{width:100%;border-collapse:collapse;font-size:11.5px}
+    thead th{padding:9px 14px;text-align:right;background:rgba(0,212,255,.06);
+      color:var(--a1);font-size:9.5px;letter-spacing:1.5px;font-weight:700;
+      position:sticky;top:0;z-index:2;border-bottom:1px solid var(--br)}
+    tbody tr{border-bottom:1px solid rgba(0,212,255,.04);transition:background .2s}
+    tbody tr:hover{background:rgba(0,212,255,.045)}
+    tbody td{padding:9px 14px;vertical-align:middle}
+    .ip{display:inline-flex;align-items:center;justify-content:center;
+      width:28px;height:28px;border-radius:8px;
+      background:linear-gradient(135deg,var(--a1),var(--a2));
+      font-family:'Orbitron',sans-serif;font-size:11px;font-weight:700;color:#fff}
+    .cv{font-family:'Orbitron',monospace;font-size:10px;color:var(--a1)}
+    .dv{color:var(--a2)}.tv{color:var(--a4)}.dtv{font-size:9.5px;color:var(--td)}
+
+    /* ── CHARTS ── */
+    .cb{padding:14px 16px;flex:1}
+
+    /* ── STATES ── */
+    .sb{display:flex;align-items:center;justify-content:center;flex-direction:column;
+      gap:10px;padding:40px 20px;color:var(--td);text-align:center}
+    .sb .ico{font-size:38px}
+    .sb p{font-size:12px;line-height:1.7}
+    .sb code{font-size:10px;padding:5px 10px;border-radius:6px;
+      background:rgba(255,107,53,.08);border:1px solid rgba(255,107,53,.2);
+      color:var(--a3);direction:ltr;display:inline-block;margin-top:4px}
+    .spinner{width:36px;height:36px;border:3px solid rgba(0,212,255,.15);
+      border-top-color:var(--a1);border-radius:50%;animation:sp .75s linear infinite}
+    @keyframes sp{to{transform:rotate(360deg)}}
+
+    /* ── TOOLTIP BOX ── */
+    .tip-box{font-family:'Cairo',sans-serif;font-size:12px;
+      color:#ddeeff;min-width:195px;padding:4px 2px}
+    .tip-id{color:#00d4ff;font-weight:700;font-family:'Orbitron',monospace;
+      font-size:13px;margin-bottom:8px}
+    .tip-row{margin:4px 0}
+    .tip-dt{margin-top:6px;font-size:10px;color:#4a7a9b}
+
+    ::-webkit-scrollbar{width:4px;height:4px}
+    ::-webkit-scrollbar-track{background:var(--bg-deep)}
+    ::-webkit-scrollbar-thumb{background:var(--a2);border-radius:2px}
+
+    @media(max-width:1200px){
+      .krow{grid-template-columns:repeat(3,1fr)}
+      .mrow{grid-template-columns:1fr}
+      .crow{grid-template-columns:1fr 1fr}
+    }
+    @media(max-width:800px){
+      .krow{grid-template-columns:repeat(2,1fr)}
+      .crow{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">📡</div>
+    <div class="logo-text">
+      <h1>CAPTURE</h1>
+      <small>GEOSPATIAL DASHBOARD · PostgreSQL 17 · Dr.Sameer Akreyi</small>
+    </div>
+  </div>
+  <div class="hc">
+    <div class="cs ld" id="cs">
+      <div class="sd"></div>
+      <span id="cl">جاري الاتصال…</span>
+    </div>
+    <div class="api-tag" dir="ltr">GET localhost:3000/api/capture</div>
+  </div>
+  <div class="hr">
+    <span id="lu">—</span>
+    <button class="btn btn-p" onclick="loadData()">↻ تحديث</button>
+  </div>
+</header>
+
+<!-- MAIN -->
+<main>
+
+  <!-- KPIs -->
+  <div class="krow">
+    <div class="kc k1">
+      <div class="kico">📊</div>
+      <div class="ki">
+        <div class="kl">إجمالي السجلات</div>
+        <div class="kv" id="kT">—</div>
+        <div class="ks">public.capture</div>
+      </div>
+    </div>
+    <div class="kc k2">
+      <div class="kico">📅</div>
+      <div class="ki">
+        <div class="kl">أيام النشاط</div>
+        <div class="kv" id="kD">—</div>
+        <div class="ks">أيام فريدة</div>
+      </div>
+    </div>
+    <div class="kc k3">
+      <div class="kico">🌍</div>
+      <div class="ki">
+        <div class="kl">متوسط خط الطول</div>
+        <div class="kv" id="kLn" style="font-size:16px">—</div>
+        <div class="ks">longitude avg</div>
+      </div>
+    </div>
+    <div class="kc k4">
+      <div class="kico">🧭</div>
+      <div class="ki">
+        <div class="kl">متوسط خط العرض</div>
+        <div class="kv" id="kLa" style="font-size:16px">—</div>
+        <div class="ks">latitude avg</div>
+      </div>
+    </div>
+    <div class="kc k5">
+      <div class="kico">🕐</div>
+      <div class="ki">
+        <div class="kl">آخر تسجيل</div>
+        <div class="kv" id="kL" style="font-size:13px">—</div>
+        <div class="ks">capture_datetime</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAP + TABLE -->
+  <div class="mrow">
+    <div class="panel">
+      <div class="phd">
+        <div class="pt">🗺 خريطة المواقع الجغرافية</div>
+        <span class="bdg bc">OpenStreetMap · Leaflet</span>
+      </div>
+      <div id="map"></div>
+    </div>
+    <div class="panel">
+      <div class="phd">
+        <div class="pt">🗄 سجلات قاعدة البيانات</div>
+        <span class="bdg bp" id="rc">— سجل</span>
+      </div>
+      <div class="tw">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>خط الطول</th>
+              <th>خط العرض</th>
+              <th>التاريخ</th>
+              <th>الوقت</th>
+              <th>التوقيت الكامل</th>
+            </tr>
+          </thead>
+          <tbody id="tb">
+            <tr><td colspan="6">
+              <div class="sb">
+                <div class="spinner"></div>
+                <p>جاري تحميل البيانات من API…</p>
+              </div>
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHARTS -->
+  <div class="crow">
+    <div class="panel">
+      <div class="phd">
+        <div class="pt">📅 السجلات حسب التاريخ</div>
+        <span class="bdg bc">Bar Chart</span>
+      </div>
+      <div class="cb"><canvas id="cD"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="phd">
+        <div class="pt">🕐 التوزيع بالساعة</div>
+        <span class="bdg bo">Line Chart</span>
+      </div>
+      <div class="cb"><canvas id="cH"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="phd">
+        <div class="pt">📍 توزيع الإحداثيات</div>
+        <span class="bdg bg">Scatter Plot</span>
+      </div>
+      <div class="cb"><canvas id="cS"></canvas></div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ══ CONFIG ════════════════════════════════════════
+// يقرأ البيانات من endpoint الجديد GET /api/capture
+const API = 'http://localhost:3000/api/capture';
+
+// ══ STATE ════════════════════════════════════════
+let lmap=null, mlayer=null, cDate=null, cHour=null, cScat=null;
+
+// ══ BOOT ════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', () => {
+  initMap();
+  loadData();
+  setInterval(loadData, 30000); // تحديث كل 30 ثانية
+});
+
+// ══ MAP INIT ════════════════════════════════════
+function initMap() {
+  lmap = L.map('map', { zoomControl: true }).setView([36.75, 43.89], 13);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap © CARTO',
+    subdomains: 'abcd', maxZoom: 19
+  }).addTo(lmap);
+  mlayer = L.layerGroup().addTo(lmap);
+}
+
+// ══ FETCH ════════════════════════════════════════
+async function loadData() {
+  setCS('ld', 'جاري الاتصال…');
+  try {
+    const res  = await fetch(API);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+
+    const json = await res.json();
+
+    // السيرفر يرد بـ { success: true, data: [...], total: N }
+    if (!json.success) throw new Error(json.message || 'API error');
+    const recs = json.data || [];
+
+    setCS('ok', 'متصل · ' + recs.length + ' سجل');
+    document.getElementById('lu').textContent =
+      'تحديث: ' + new Date().toLocaleTimeString('ar-IQ');
+
+    renderKPIs(recs);
+    renderTable(recs);
+    renderMap(recs);
+    renderCharts(recs);
+
+  } catch (e) {
+    setCS('err', 'فشل الاتصال');
+    document.getElementById('tb').innerHTML = `
+      <tr><td colspan="6">
+        <div class="sb">
+          <div class="ico">⚠️</div>
+          <p>تعذّر الاتصال بـ API<br/>
+             تأكد من تشغيل الخادم ثم أضف endpoint القراءة</p>
+          <code>${API}</code>
+          <code>${e.message}</code>
+        </div>
+      </td></tr>`;
+  }
+}
+
+function setCS(s, l) {
+  document.getElementById('cs').className = 'cs ' + s;
+  document.getElementById('cl').textContent = l;
+}
+
+// ══ FIELD HELPERS ════════════════════════════════
+// يتعامل مع أسماء الحقول بالضبط كما هي في قاعدة البيانات
+const gID  = r => r.ID   ?? r.id   ?? '?';
+const gLng = r => parseFloat(r.longitude ?? r.Longitude ?? r.lng);
+const gLat = r => parseFloat(r.Latitude  ?? r.latitude  ?? r.lat);
+const gDat = r => String(r.Data ?? r.data ?? r.date ?? '');
+const gTim = r => String(r.time ?? r.Time ?? '');
+const gDT  = r => String(r.capture_datetime ?? r.captureDateTime ?? r.datetime ?? '');
+
+// ══ KPIs ════════════════════════════════════════
+function renderKPIs(recs) {
+  document.getElementById('kT').textContent = recs.length;
+
+  const days = [...new Set(recs.map(r => gDat(r).substring(0, 10)).filter(Boolean))];
+  document.getElementById('kD').textContent = days.length;
+
+  const lngs = recs.map(gLng).filter(v => !isNaN(v));
+  const lats = recs.map(gLat).filter(v => !isNaN(v));
+
+  document.getElementById('kLn').textContent = lngs.length
+    ? (lngs.reduce((a, b) => a + b, 0) / lngs.length).toFixed(5) : '—';
+  document.getElementById('kLa').textContent = lats.length
+    ? (lats.reduce((a, b) => a + b, 0) / lats.length).toFixed(5) : '—';
+
+  const last = recs[recs.length - 1];
+  const dt = gDT(last) || gDat(last);
+  document.getElementById('kL').textContent = dt ? dt.substring(0, 16) : '—';
+}
+
+// ══ TABLE ════════════════════════════════════════
+function renderTable(recs) {
+  document.getElementById('rc').textContent = recs.length + ' سجل';
+  if (!recs.length) {
+    document.getElementById('tb').innerHTML =
+      '<tr><td colspan="6"><div class="sb"><div class="ico">📭</div><p>لا توجد سجلات</p></div></td></tr>';
+    return;
+  }
+  document.getElementById('tb').innerHTML = recs.map(r => `
+    <tr>
+      <td><span class="ip">${gID(r)}</span></td>
+      <td><span class="cv">${isNaN(gLng(r)) ? '—' : gLng(r).toFixed(7)}</span></td>
+      <td><span class="cv">${isNaN(gLat(r)) ? '—' : gLat(r).toFixed(7)}</span></td>
+      <td><span class="dv">${gDat(r).substring(0, 10) || '—'}</span></td>
+      <td><span class="tv">${gTim(r).substring(0, 8) || '—'}</span></td>
+      <td><span class="dtv">${gDT(r).substring(0, 19) || '—'}</span></td>
+    </tr>`).join('');
+}
+
+// ══ MAP ════════════════════════════════════════
+function renderMap(recs) {
+  mlayer.clearLayers();
+  const bounds = [];
+  const total  = recs.length;
+
+  recs.forEach((r, i) => {
+    const lat = gLat(r), lng = gLng(r);
+    if (isNaN(lat) || isNaN(lng)) return;
+
+    const isLatest = i === total - 1;
+    const col = isLatest ? '#00ff9f' : '#00d4ff';
+
+    // نبض للآخر
+    if (isLatest) {
+      L.marker([lat, lng], {
+        icon: L.divIcon({
+          className: '',
+          html: `<div style="
+            width:30px;height:30px;border-radius:50%;
+            border:2px solid #00ff9f;
+            animation:pr 1.6s ease-out infinite;
+            position:absolute;top:-15px;left:-15px
+          "></div>
+          <style>
+            @keyframes pr{
+              0%{transform:scale(.7);opacity:.9}
+              100%{transform:scale(2.4);opacity:0}
+            }
+          </style>`,
+          iconSize: [0, 0]
+        })
+      }).addTo(mlayer);
+    }
+
+    const circle = L.circleMarker([lat, lng], {
+      radius: isLatest ? 13 : 10,
+      fillColor: col, fillOpacity: .88,
+      color: '#fff', weight: 2.5
+    });
+
+    // Popup
+    const date = gDat(r).substring(0, 10);
+    const time = gTim(r).substring(0, 8);
+    const dt   = gDT(r).substring(0, 19);
+    circle.bindPopup(`
+      <div class="tip-box">
+        <div class="tip-id">
+          # ${gID(r)}
+          ${isLatest ? '<span style="color:#00ff9f;font-size:10px;margin-right:8px">● آخر سجل</span>' : ''}
+        </div>
+        <div class="tip-row">📍 <b>${lat.toFixed(7)}</b>, <b>${lng.toFixed(7)}</b></div>
+        <div class="tip-row">📅 ${date}</div>
+        <div class="tip-row">🕐 ${time}</div>
+        <div class="tip-dt">${dt}</div>
+      </div>`, { maxWidth: 270 });
+
+    mlayer.addLayer(circle);
+    bounds.push([lat, lng]);
+  });
+
+  if (bounds.length > 0)
+    lmap.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
+}
+
+// ══ CHARTS ════════════════════════════════════════
+const axes = () => ({
+  x: { grid: { color: 'rgba(0,212,255,.05)' }, ticks: { color: '#4a7a9b', font: { family: 'Cairo', size: 10 } } },
+  y: { grid: { color: 'rgba(0,212,255,.05)' }, ticks: { color: '#4a7a9b', font: { family: 'Cairo', size: 10 } }, beginAtZero: true }
+});
+const tip = (color) => ({
+  backgroundColor: '#08152c', borderColor: color, borderWidth: 1,
+  titleColor: color, bodyColor: '#ddeeff',
+  titleFont: { family: 'Cairo', size: 12 },
+  bodyFont: { family: 'Cairo', size: 11 }
+});
+
+function renderCharts(recs) {
+  // ── 1. بالتاريخ ──
+  const dc = {};
+  recs.forEach(r => {
+    const d = gDat(r).substring(0, 10);
+    if (d) dc[d] = (dc[d] || 0) + 1;
+  });
+  const dl = Object.keys(dc).sort();
+  const dv = dl.map(d => dc[d]);
+
+  if (cDate) cDate.destroy();
+  cDate = new Chart(document.getElementById('cD'), {
+    type: 'bar',
+    data: {
+      labels: dl,
+      datasets: [{
+        label: 'عدد السجلات',
+        data: dv,
+        backgroundColor: dl.map((_, i) => `hsla(${185 + i * 28},100%,60%,.55)`),
+        borderColor:     dl.map((_, i) => `hsl(${185 + i * 28},100%,60%)`),
+        borderWidth: 2, borderRadius: 8, borderSkipped: false
+      }]
+    },
+    options: {
+      responsive: true, animation: { duration: 700 },
+      plugins: { legend: { labels: { color: '#ddeeff', font: { family: 'Cairo', size: 11 } } }, tooltip: tip('#00d4ff') },
+      scales: axes()
+    }
+  });
+
+  // ── 2. بالساعة ──
+  const hc = {};
+  recs.forEach(r => {
+    const h = parseInt(gTim(r).substring(0, 2));
+    if (!isNaN(h)) { const k = h + ':00'; hc[k] = (hc[k] || 0) + 1; }
+  });
+  const hl = Object.keys(hc).sort((a, b) => parseInt(a) - parseInt(b));
+  const hv = hl.map(h => hc[h]);
+
+  if (cHour) cHour.destroy();
+  cHour = new Chart(document.getElementById('cH'), {
+    type: 'line',
+    data: {
+      labels: hl,
+      datasets: [{
+        label: 'سجلات / ساعة',
+        data: hv,
+        borderColor: '#ff6b35',
+        backgroundColor: 'rgba(255,107,53,.12)',
+        borderWidth: 2.5,
+        pointBackgroundColor: '#ff6b35',
+        pointBorderColor: '#fff',
+        pointRadius: 6, pointHoverRadius: 9,
+        tension: .45, fill: true
+      }]
+    },
+    options: {
+      responsive: true, animation: { duration: 700 },
+      plugins: { legend: { labels: { color: '#ddeeff', font: { family: 'Cairo', size: 11 } } }, tooltip: tip('#ff6b35') },
+      scales: axes()
+    }
+  });
+
+  // ── 3. Scatter ──
+  const sp = recs.map((r, i) => ({ x: gLng(r), y: gLat(r), id: gID(r), i }))
+                 .filter(p => !isNaN(p.x) && !isNaN(p.y));
+
+  if (cScat) cScat.destroy();
+  cScat = new Chart(document.getElementById('cS'), {
+    type: 'scatter',
+    data: {
+      datasets: [{
+        label: 'إحداثيات',
+        data: sp,
+        backgroundColor: sp.map((_, i) => i === sp.length - 1 ? 'rgba(0,255,159,.85)' : 'rgba(123,47,255,.75)'),
+        pointRadius:      sp.map((_, i) => i === sp.length - 1 ? 13 : 9),
+        pointHoverRadius: 15
+      }]
+    },
+    options: {
+      responsive: true, animation: { duration: 700 },
+      plugins: {
+        legend: { labels: { color: '#ddeeff', font: { family: 'Cairo', size: 11 } } },
+        tooltip: {
+          ...tip('#7b2fff'),
+          callbacks: {
+            label: ctx => {
+              const p = sp[ctx.dataIndex];
+              return [`#${p.id}`, `Lng: ${p.x.toFixed(6)}`, `Lat: ${p.y.toFixed(6)}`];
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'خط الطول (Longitude)', color: '#4a7a9b', font: { size: 10 } },
+          grid: { color: 'rgba(0,212,255,.05)' },
+          ticks: { color: '#4a7a9b', font: { family: 'Orbitron', size: 9 } }
+        },
+        y: {
+          title: { display: true, text: 'خط العرض (Latitude)', color: '#4a7a9b', font: { size: 10 } },
+          grid: { color: 'rgba(0,212,255,.05)' },
+          ticks: { color: '#4a7a9b', font: { family: 'Orbitron', size: 9 } }
+        }
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>
