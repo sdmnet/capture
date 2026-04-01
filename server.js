@@ -4,27 +4,27 @@ const multer = require('multer');
 const cors = require('cors');
 
 const app = express();
-app.use(cors()); // السماح للتطبيق بالتواصل مع الخادم
+app.use(cors());
 app.use(express.json());
 
-// ── إعدادات قاعدة البيانات ──
+// ── 1. إعدادات قاعدة البيانات (الربط السحابي) ──
+// في Railway، نستخدم DATABASE_URL الذي يتم حقنه تلقائياً
+const isProduction = process.env.NODE_ENV === 'production';
+
 const pool = new Pool({
-  host: 'localhost',
-  port: 5432,
-  database: 'Capture',      // اسم قاعدة البيانات
-  user: 'postgres',         // اسم المستخدم
-  password: 'sameer'        // كلمة مرور PostgreSQL
+  // يستخدم الرابط السحابي إذا وجد، وإلا يعود للاعدادات المحلية للتجربة
+  connectionString: process.env.DATABASE_URL || 'postgres://postgres:sameer@localhost:5432/Capture',
+  ssl: isProduction ? { rejectUnauthorized: false } : false
 });
 
 const upload = multer({ storage: multer.memoryStorage() });
 
 // ══════════════════════════════════════════════════
-// POST /api/capture  ── استقبال وحفظ البيانات
+// POST /api/capture ── استقبال وحفظ البيانات
 // ══════════════════════════════════════════════════
 app.post('/api/capture', upload.single('photo'), async (req, res) => {
   try {
     const { longitude, latitude, date, time } = req.body;
-
     console.log('📥 استلام بيانات:', { longitude, latitude, date, time });
 
     await pool.query(
@@ -35,33 +35,23 @@ app.post('/api/capture', upload.single('photo'), async (req, res) => {
     );
 
     res.json({ success: true, message: 'تم الحفظ بنجاح ✅' });
-
   } catch (err) {
-    console.error('❌ خطأ:', err.message);
+    console.error('❌ خطأ في الحفظ:', err.message);
     res.status(500).json({ success: false, message: err.message });
   }
 });
 
 // ══════════════════════════════════════════════════
-// GET /api/capture  ── استرجاع كل السجلات للداشبورد
+// GET /api/capture ── استرجاع السجلات للداشبورد
 // ══════════════════════════════════════════════════
 app.get('/api/capture', async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT 
-         "ID"               AS "ID",
-         "longitude"        AS "longitude",
-         "Latitude"         AS "Latitude",
-         "Data"             AS "Data",
-         "time"             AS "time",
-         "capture_datetime" AS "capture_datetime"
+      `SELECT "ID", "longitude", "Latitude", "Data", "time", "capture_datetime"
        FROM public.capture
        ORDER BY "ID" ASC`
     );
-
-    console.log(`📤 إرسال ${result.rowCount} سجل للداشبورد`);
     res.json({ success: true, data: result.rows, total: result.rowCount });
-
   } catch (err) {
     console.error('❌ خطأ في الاسترجاع:', err.message);
     res.status(500).json({ success: false, message: err.message });
@@ -69,12 +59,11 @@ app.get('/api/capture', async (req, res) => {
 });
 
 // ══════════════════════════════════════════════════
-// GET /api/capture/stats  ── إحصائيات للداشبورد
+// GET /api/capture/stats ── إحصائيات
 // ══════════════════════════════════════════════════
 app.get('/api/capture/stats', async (req, res) => {
   try {
     const total = await pool.query('SELECT COUNT(*) FROM public.capture');
-
     const byDate = await pool.query(`
       SELECT "Data"::text AS date, COUNT(*) AS count
       FROM public.capture
@@ -82,36 +71,29 @@ app.get('/api/capture/stats', async (req, res) => {
       ORDER BY "Data"
     `);
 
-    const byHour = await pool.query(`
-      SELECT EXTRACT(HOUR FROM "time") AS hour, COUNT(*) AS count
-      FROM public.capture
-      GROUP BY EXTRACT(HOUR FROM "time")
-      ORDER BY hour
-    `);
-
     res.json({
       success: true,
-      total:  parseInt(total.rows[0].count),
+      total: parseInt(total.rows[0].count),
       byDate: byDate.rows,
-      byHour: byHour.rows,
     });
-
   } catch (err) {
-    console.error('❌ خطأ في الإحصائيات:', err.message);
     res.status(500).json({ success: false, message: err.message });
   }
 });
 
 // ══════════════════════════════════════════════════
-// GET /health  ── فحص الاتصال
+// GET /health ── فحص الاتصال (مهم لـ Railway Healthcheck)
 // ══════════════════════════════════════════════════
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', message: 'الخادم يعمل ✅' });
+  res.json({ status: 'ok', environment: isProduction ? 'production' : 'development' });
 });
 
 // ══════════════════════════════════════════════════
-app.listen(3000, () => {
-  console.log('🚀 الخادم يعمل على: http://localhost:3000');
-  console.log('📊 الداشبورد API: GET  http://localhost:3000/api/capture');
-  console.log('📥 استقبال البيانات: POST http://localhost:3000/api/capture');
+// ── 2. إعدادات التشغيل الحيوية لـ Railway ──
+// ══════════════════════════════════════════════════
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Server is running on port ${PORT}`);
+  console.log(`🌐 Accessible at http://0.0.0.0:${PORT}`);
 });
